@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
@@ -22,9 +23,21 @@ public class PeelingController : MonoBehaviour
     [Tooltip("Rotate until the knife points the right way on the potato.")]
     public Vector3 knifeRotationOffset = Vector3.zero;
     public float knifeFollowSpeed = 25f;
+    [Tooltip("How many points along the held knife length are tested against the potato.")]
+    public int bladeSamples = 7;
+    [Tooltip("Portion of the knife length that can peel (0.1 = small spot, 1 = full length).")]
+    [Range(0.1f, 1f)] public float bladeRange = 0.7f;
 
     [Header("Controls")]
     public float rotateSpeed = 0.35f;
+    [Tooltip("Lifts the potato up off the table when no Hold Point is assigned.")]
+    public float liftHeight = 1.5f;
+    [Tooltip("Slowly tumbles the potato so every side (including the underside) becomes reachable.")]
+    public bool autoRotate = true;
+    [Tooltip("Auto-rotation speed in degrees/sec around camera right (X) and camera up (Y).")]
+    public Vector2 autoRotateSpeed = new Vector2(22f, 9f);
+    [Tooltip("Pause the auto-rotation while actively holding left-click to peel.")]
+    public bool pauseAutoRotateWhilePeeling = false;
 
     [Header("When the potato is done")]
     [Tooltip("ON: press Space to throw the peeled potato into the pot. OFF: the step ends by itself.")]
@@ -40,6 +53,7 @@ public class PeelingController : MonoBehaviour
     public AudioClip throwSound;
 
     GrabbableTool knifeTool;
+    HandActions handActions;
     AudioSource peelLoop;
     bool stroking, finished;
     Vector2 lastMouse;
@@ -47,13 +61,17 @@ public class PeelingController : MonoBehaviour
     Vector3 strokeDir = Vector3.forward;
     float finishTimer = -1f;
     Collider[] potatoColliders;
+    Vector3 potatoStartPos;
+    readonly List<RaycastHit> bladeHits = new List<RaycastHit>(16);
 
     void Start()
     {
         if (cam == null) cam = Camera.main;
+        handActions = FindFirstObjectByType<HandActions>();
         if (knife) knifeTool = GrabbableTool.On(knife);
         if (potato)
         {
+            potatoStartPos = potato.transform.position;
             var rb = potato.GetComponent<Rigidbody>();
             if (rb) rb.isKinematic = true;
             potatoColliders = potato.GetComponentsInChildren<Collider>();
@@ -74,12 +92,14 @@ public class PeelingController : MonoBehaviour
         }
         if (potato == null || finished) { FadeSound(false); return; }
         if (potatoColliders == null || potatoColliders.Length == 0) potatoColliders = potato.GetComponentsInChildren<Collider>();
+        if (handActions == null) handActions = FindFirstObjectByType<HandActions>();
 
         // the potato stays in the other hand
-        if (holdPoint)
-            potato.transform.position = Vector3.Lerp(potato.transform.position, holdPoint.position, 1f - Mathf.Exp(-12f * Time.deltaTime));
+        Vector3 targetPos = holdPoint ? holdPoint.position : potatoStartPos + Vector3.up * liftHeight;
+        if (holdPoint || liftHeight != 0f)
+            potato.transform.position = Vector3.Lerp(potato.transform.position, targetPos, 1f - Mathf.Exp(-8f * Time.deltaTime));
 
-        // turn the potato
+        // turn the potato (manual right-drag or gentle auto-tumble)
         if (GameInput.RightHeld)
         {
             EndStroke();
@@ -88,15 +108,23 @@ public class PeelingController : MonoBehaviour
             t.RotateAround(pivot, cam.transform.up, -delta.x * rotateSpeed);
             t.RotateAround(pivot, cam.transform.right, delta.y * rotateSpeed);
         }
+        else if (autoRotate && !(pauseAutoRotateWhilePeeling && stroking))
+        {
+            Transform t = potato.transform;
+            Vector3 pivot = t.GetComponent<Renderer>() ? t.GetComponent<Renderer>().bounds.center : t.position;
+            if (autoRotateSpeed.x != 0f) t.RotateAround(pivot, cam.transform.right, autoRotateSpeed.x * Time.deltaTime);
+            if (autoRotateSpeed.y != 0f) t.RotateAround(pivot, cam.transform.up, autoRotateSpeed.y * Time.deltaTime);
+        }
 
         bool hasKnife = knifeTool == null || knifeTool.IsHeld;
         bool canUse = knifeTool == null || knifeTool.ReadyToUse;
         bool removedSomething = false;
         bool onPotato = false;
 
-        if (hasKnife && canUse && GameInput.Held && !GameInput.RightHeld && RayOnPotato(mouse, out RaycastHit hit))
+        if (hasKnife && canUse && GameInput.Held && !GameInput.RightHeld && CollectPeelHits(mouse, bladeHits))
         {
             onPotato = true;
+            RaycastHit hit = bladeHits[bladeHits.Count / 2];
             if (!stroking) { potato.BeginStroke(); stroking = true; lastHitPoint = hit.point; }
             Vector3 move = hit.point - lastHitPoint;
             if (move.sqrMagnitude > 1e-8f) strokeDir = Vector3.Lerp(strokeDir, move.normalized, 0.5f);
@@ -124,10 +152,74 @@ public class PeelingController : MonoBehaviour
         }
     }
 
-    bool RayOnPotato(Vector2 mouse, out RaycastHit best)
+    bool CollectPeelHits(Vector2 mouse, List<RaycastHit> hits)
+    {
+        hits.Clear();
+
+        Transform toolRoot = (handActions != null && handActions.CurrentPickable is MonoBehaviour held)
+            ? held.transform
+            : knife;
+
+        if (toolRoot != null)
+        {
+            int count = Mathf.Max(2, bladeSamples);
+            var renderers = toolRoot.GetComponentsInChildren<Renderer>();
+            for (int rIdx = 0; rIdx < renderers.Length; rIdx++)
+            {
+                Renderer r = renderers[rIdx];
+                if (!r || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+
+                Bounds b;
+                Transform space = null;
+                if (r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null)
+                {
+                    b = mf.sharedMesh.bounds;
+                    space = mf.transform;
+                }
+                else if (r is SkinnedMeshRenderer smr)
+                {
+                    b = smr.localBounds;
+                    space = smr.rootBone ? smr.rootBone : smr.transform;
+                }
+                else
+                {
+                    b = r.bounds;
+                }
+
+                Vector3 ext = b.extents;
+                Vector3 mainAxis;
+                float mainHalf;
+                if (ext.x >= ext.y && ext.x >= ext.z) { mainAxis = Vector3.right; mainHalf = ext.x; }
+                else if (ext.y >= ext.z) { mainAxis = Vector3.up; mainHalf = ext.y; }
+                else { mainAxis = Vector3.forward; mainHalf = ext.z; }
+
+                float scaledHalf = mainHalf * bladeRange;
+                for (int i = 0; i < count; i++)
+                {
+                    float t = (float)i / (count - 1) * 2f - 1f;
+                    Vector3 localPt = b.center + mainAxis * (t * scaledHalf);
+                    TryAddProjectedHit(space ? space.TransformPoint(localPt) : localPt, hits);
+                }
+            }
+        }
+
+        if (hits.Count == 0 && RayOnPotato(cam.ScreenPointToRay(mouse), out RaycastHit mouseHit))
+            hits.Add(mouseHit);
+
+        return hits.Count > 0;
+    }
+
+    void TryAddProjectedHit(Vector3 worldPoint, List<RaycastHit> hits)
+    {
+        Vector3 sp = cam.WorldToScreenPoint(worldPoint);
+        if (sp.z <= 0f) return;
+        if (!RayOnPotato(cam.ScreenPointToRay(sp), out RaycastHit hit)) return;
+        hits.Add(hit);
+    }
+
+    bool RayOnPotato(Ray ray, out RaycastHit best)
     {
         best = default;
-        Ray ray = cam.ScreenPointToRay(mouse);
         float bestD = float.MaxValue; bool found = false;
         foreach (var c in potatoColliders)
         {
