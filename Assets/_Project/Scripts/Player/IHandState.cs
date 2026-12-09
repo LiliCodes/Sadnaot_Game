@@ -2,8 +2,8 @@
 {
     public interface IHandState
     {
-        public void OnEnter();
-        public void OnUpdate();
-        public void OnExit();
+        void OnEnter();
+        void OnUpdate();
+        void OnExit();
     }
 }

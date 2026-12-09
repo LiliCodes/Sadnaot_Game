@@ -1,11 +1,8 @@
-﻿using UnityEngine;
-
-namespace _Project.Scripts.Player.handStates
+﻿namespace _Project.Scripts.Player.handStates
 {
     public class GrabbingState : IHandState
     {
         private readonly HandActions _hand;
-        public static readonly int GrabHash = Animator.StringToHash("IsGrabbing");
 
         public GrabbingState(HandActions hand)
         {
@@ -14,11 +11,9 @@ namespace _Project.Scripts.Player.handStates
 
         public void OnEnter()
         {
-            _hand.IsReversingHover = false;
             if (_hand.Animator != null)
             {
-                _hand.Animator.SetFloat(HandActions.HoverSpeedHash, 1f);
-                _hand.Animator.SetBool(GrabHash, true);
+                _hand.Animator.SetBool(HandActions.GrabHash, true);
             }
 
             if (_hand.CurrentPickable != null && _hand.GrabSocket != null)
@@ -39,7 +34,7 @@ namespace _Project.Scripts.Player.handStates
         {
             if (_hand.Animator != null)
             {
-                _hand.Animator.SetBool(GrabHash, false);
+                _hand.Animator.SetBool(HandActions.GrabHash, false);
                 _hand.Animator.SetBool(HandActions.HoverHash, false);
             }
 
