@@ -1,0 +1,8 @@
+[Arrange v1]
+grinder pos=(-0.60, -0.33, -23.12) yaw=180
+raw meat pos=(5.00, -2.66, -22.60) bottomY=-2.8241
+landing/ground pos=(5.00, -2.53, -25.30) groundBottomY=-2.8241
+aspect 1.954: view x[-7.82,7.82] z[-26.9,-18.9] smallest margin 0.105 (grinder/Object006@0) ALL INSIDE
+aspect 1.778: view x[-7.11,7.11] z[-26.9,-18.9] smallest margin 0.105 (grinder/Object006@0) ALL INSIDE
+hand bounds (-1.77, 13.23, -34.39)..(0.79, 14.90, -21.57)
+camera untouched: pos=(0.00, 18.50, -22.90) euler=(90.00, 0.00, 0.00) ortho=True size=4 fov=60
