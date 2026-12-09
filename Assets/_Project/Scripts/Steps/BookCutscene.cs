@@ -480,6 +480,14 @@ public class BookCutscene : MonoBehaviour
 
     void Start()
     {
+        // If CookingSteps is configured to jump straight into a test step, don't hijack the camera/hand.
+        var cookingSteps = FindFirstObjectByType<CookingSteps>();
+        if (cookingSteps != null && cookingSteps.testStartAtStep >= 0)
+        {
+            if (hideBookWhenDone) gameObject.SetActive(false);
+            return;
+        }
+
         if (hideDuringCutscene == null || hideDuringCutscene.Length == 0) hideDuringCutscene = FindHand();
         foreach (var g in hideDuringCutscene) if (g) g.SetActive(false);
         SetOpen(0f);

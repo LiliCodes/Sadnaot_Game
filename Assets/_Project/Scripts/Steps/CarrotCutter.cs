@@ -16,6 +16,9 @@ public class CarrotCutter : MonoBehaviour
     /// <summary>Carrots that can be cut right now (their station is on).</summary>
     public static readonly List<CarrotCutter> Active = new List<CarrotCutter>();
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Active.Clear();
+
     [Header("Cutting")]
     [Tooltip("The step is done when every piece is shorter than this (fraction of the carrot length).")]
     [Range(0.05f, 0.5f)] public float maxPieceLength = 0.16f;
@@ -128,8 +131,8 @@ public class CarrotCutter : MonoBehaviour
     // ------------------------------------------------------------------ used by CuttingKnife
 
     /// <summary>
-    /// Does the knife blade (a line from bladeA to bladeB, seen from above) cross the carrot?
-    /// 'cutPoint' is where it crosses; 'distance' is how far the blade is from the carrot (for debugging).
+    /// Does the knife blade (a line from bladeA to bladeB, projected from the camera onto the carrot's plane)
+    /// cross the carrot? 'cutPoint' is where it crosses; 'distance' is how far the blade is from the carrot.
     /// </summary>
     public bool FindCut(Vector3 bladeA, Vector3 bladeB, out Vector3 cutPoint, out float distance)
     {
@@ -139,12 +142,29 @@ public class CarrotCutter : MonoBehaviour
         float min = pieces[0].sMin + pieces[0].offset, max = pieces[pieces.Count - 1].sMax + pieces[pieces.Count - 1].offset;
         Vector3 c0 = transform.TransformPoint(c0L + axisL * min), c1 = transform.TransformPoint(c0L + axisL * max);
 
-        // closest points between the blade and the carrot axis, flat on the table (XZ)
-        ClosestOnSegments(Flat(bladeA), Flat(bladeB), Flat(c0), Flat(c1), out float tBlade, out float tCarrot);
-        Vector2 pb = Vector2.Lerp(Flat(bladeA), Flat(bladeB), tBlade), pc = Vector2.Lerp(Flat(c0), Flat(c1), tCarrot);
+        // Project the floating knife blade through the camera onto the carrot's horizontal plane
+        // so perspective angle between the camera, hand height, and table matches what the player sees.
+        float carrotY = (c0.y + c1.y) * 0.5f;
+        Camera cam = Camera.main;
+        Vector3 projA = ProjectToPlane(cam, bladeA, carrotY);
+        Vector3 projB = ProjectToPlane(cam, bladeB, carrotY);
+
+        // closest points between the projected blade and the carrot axis on the table (XZ)
+        ClosestOnSegments(Flat(projA), Flat(projB), Flat(c0), Flat(c1), out float tBlade, out float tCarrot);
+        Vector2 pb = Vector2.Lerp(Flat(projA), Flat(projB), tBlade), pc = Vector2.Lerp(Flat(c0), Flat(c1), tCarrot);
         distance = Vector2.Distance(pb, pc);
         cutPoint = Vector3.Lerp(c0, c1, tCarrot);
         return distance <= radiusWorld * reach;
+    }
+
+    static Vector3 ProjectToPlane(Camera cam, Vector3 worldPt, float planeY)
+    {
+        if (cam == null) return worldPt;
+        Vector3 sp = cam.WorldToScreenPoint(worldPt);
+        if (sp.z <= 0f) return worldPt;
+        Ray ray = cam.ScreenPointToRay(sp);
+        Plane plane = new Plane(Vector3.up, new Vector3(0f, planeY, 0f));
+        return plane.Raycast(ray, out float enter) ? ray.GetPoint(enter) : worldPt;
     }
 
     public float Radius => radiusWorld;

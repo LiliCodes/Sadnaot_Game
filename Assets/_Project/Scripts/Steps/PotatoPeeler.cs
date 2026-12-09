@@ -42,7 +42,7 @@ public class PotatoPeeler : MonoBehaviour
 
     [Header("Progress")]
     [Tooltip("Fraction of skin that must be removed to count as fully peeled.")]
-    [Range(0.5f, 1f)] public float doneThreshold = 0.95f;
+    [Range(0.5f, 1f)] public float doneThreshold = 0.8f;
     public UnityEvent onFullyPeeled;
 
     public float Progress { get; private set; }

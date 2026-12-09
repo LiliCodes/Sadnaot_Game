@@ -112,6 +112,19 @@ public class CookingSteps : MonoBehaviour
         var s = Current;
         if (s != null)
         {
+            // Always clear any GrabbableTool held from the previous step
+            if (GrabbableTool.InHand != null) GrabbableTool.InHand.PutBack();
+
+            // If the next station doesn't use the knife (Potato / Carrot), neatly return any held Pickable
+            // so the knife doesn't block the meat grinder, cauldron, or serve ladle.
+            if (s.station != null &&
+                s.station.GetComponentInChildren<PeelingController>(true) == null &&
+                s.station.GetComponentInChildren<CarrotCutter>(true) == null)
+            {
+                var hand = FindFirstObjectByType<HandActions>();
+                if (hand != null) hand.ReleaseHeldToHome();
+            }
+
             if (s.cameraPoint && cam) cam.transform.SetPositionAndRotation(s.cameraPoint.position, s.cameraPoint.rotation);
             if (s.station) s.station.SetActive(true);
             HandCursor.Show(true);

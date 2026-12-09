@@ -9,7 +9,7 @@ using UnityEngine;
 public class GrabbableTool : MonoBehaviour
 {
     [Tooltip("How long you must hold the mouse on it to pick it up (seconds).")]
-    public float holdTime = 0.35f;
+    public float holdTime = 0.25f;
     [Tooltip("Optional: the point where the hand holds it (a child object at the handle).")]
     public Transform grip;
     public AudioClip grabSound;
@@ -36,6 +36,9 @@ public class GrabbableTool : MonoBehaviour
     /// <summary>Only one tool can be in the hand.</summary>
     public static GrabbableTool InHand { get; private set; }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => InHand = null;
+
     void Awake()
     {
         RestPosition = transform.position;
@@ -54,7 +57,7 @@ public class GrabbableTool : MonoBehaviour
         }
         if (IsReturning || !CanGrab || InHand != null) { pressTime = -1f; return; }
 
-        if (GameInput.Pressed && GameInput.RaycastMouse(cam, out RaycastHit hit) && GameInput.IsPartOf(hit.transform, transform))
+        if (GameInput.Pressed && IsMouseOverSelf())
             pressTime = Time.time;
 
         if (pressTime >= 0f)
@@ -65,6 +68,22 @@ public class GrabbableTool : MonoBehaviour
             transform.position = RestPosition + Vector3.up * 0.01f * k;
             if (k >= 1f) Grab();
         }
+    }
+
+    bool IsMouseOverSelf()
+    {
+        if (cam == null) return false;
+        if (GameInput.RaycastMouse(cam, out RaycastHit hit) && GameInput.IsPartOf(hit.transform, transform))
+            return true;
+
+        // Fallback: directly test this tool's own colliders so overlapping props can't block grabbing it.
+        Ray ray = cam.ScreenPointToRay(GameInput.MousePos);
+        foreach (var c in GetComponentsInChildren<Collider>())
+        {
+            if (c && c.enabled && c.Raycast(ray, out _, 50f))
+                return true;
+        }
+        return false;
     }
 
     void Grab()

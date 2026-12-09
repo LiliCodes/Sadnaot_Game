@@ -104,6 +104,11 @@ public class MeatGrinderSequence : MonoBehaviour
     [Tooltip("Hide the ground meat as soon as the scene starts.")]
     [SerializeField] private bool hideGroundMeatOnStart = true;
 
+    [Header("Sound (optional)")]
+    [Tooltip("Played while the grinder is running.")]
+    public AudioClip grindSound;
+    [Range(0f, 1f)] public float grindSoundVolume = 0.8f;
+
     [Header("Events (optional hooks for sound, particles, next step...)")]
     public UnityEvent onGrindingStarted;
     public UnityEvent onRawMeatEntered;
@@ -114,6 +119,7 @@ public class MeatGrinderSequence : MonoBehaviour
     // ------------------------------------------------------------------ State
     public bool IsPlaying { get; private set; }
 
+    private AudioSource grindAudioSource;
     private Vector3 rawStartPos;
     private Quaternion rawStartRot;
     private Vector3 rawStartScale;
@@ -170,6 +176,7 @@ public class MeatGrinderSequence : MonoBehaviour
     public void ResetToStart()
     {
         StopAllCoroutines(); // stops the sequence and the ground-meat pop-out
+        StopGrindSound();
         IsPlaying = false;
         RestoreStartState();
     }
@@ -215,6 +222,7 @@ public class MeatGrinderSequence : MonoBehaviour
         onRawMeatEntered?.Invoke();
 
         // --- 2. Grinding: vibration + handle, with the ground meat popping out partway through.
+        StartGrindSound();
         StartCoroutine(PopOutAfter(grindDuration * groundMeatAppearAt));
 
         float spinDegrees = handleTurns * 360f * (reverseHandleDirection ? -1f : 1f);
@@ -233,6 +241,7 @@ public class MeatGrinderSequence : MonoBehaviour
 
             if (handleUsable) SetHandleAngle(spinDegrees * EaseInOutSine(t));
         });
+        StopGrindSound();
         grinderBody.localPosition = grinderStartLocalPos;
 
         // Ease the handle back to its exact starting rotation.
@@ -316,6 +325,22 @@ public class MeatGrinderSequence : MonoBehaviour
     }
 
     // ================================================================== Helpers
+
+    private void StartGrindSound()
+    {
+        if (grindSound == null) return;
+        if (grindAudioSource == null) grindAudioSource = GameAudio.MakeLoop(gameObject, grindSound);
+        if (grindAudioSource == null) return;
+        grindAudioSource.volume = grindSoundVolume * (GameAudio.Instance ? GameAudio.Instance.effectsVolume : 1f);
+        grindAudioSource.time = 0f;
+        grindAudioSource.Play();
+    }
+
+    private void StopGrindSound()
+    {
+        if (grindAudioSource != null && grindAudioSource.isPlaying)
+            grindAudioSource.Stop();
+    }
 
     private void RestoreStartState()
     {
@@ -453,6 +478,7 @@ public class MeatGrinderSequence : MonoBehaviour
 
     private void OnDisable()
     {
+        StopGrindSound();
         // If the object is disabled mid-sequence, don't leave things half-animated.
         if (IsPlaying) ResetToStart();
     }

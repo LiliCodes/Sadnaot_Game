@@ -81,6 +81,18 @@ public class HandActions : MonoBehaviour
         _currentState.OnEnter();
     }
 
+    /// <summary>
+    /// If the hand is currently holding a Pickable (e.g. the knife from an earlier step),
+    /// cleanly releases it and returns it to its resting spot on the table.
+    /// </summary>
+    public void ReleaseHeldToHome()
+    {
+        if (_currentState != Grabbing) return;
+        var held = CurrentPickable as Pickable;
+        SwitchState(Idle);
+        if (held != null) held.ReturnHome();
+    }
+
     public bool TryDetectPickable(out RaycastHit hit)
     {
         Vector3 origin = rayOrigin != null ? rayOrigin.position : transform.position;

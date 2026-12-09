@@ -4,8 +4,8 @@ using UnityEngine;
 
 /// <summary>
 /// Makes a Pickable knife chop. Put it next to the Pickable (on KnifeRig).
-/// The hand picks the knife up as usual; while it is held, a click where the blade
-/// crosses the carrot chops it there. A click anywhere else drops the knife like before.
+/// The hand picks the knife up as usual (E); while it is held, left-clicking (or pressing E)
+/// where the blade crosses the carrot chops it there. Pressing E anywhere else drops the knife.
 /// </summary>
 public class CuttingKnife : MonoBehaviour, IUsable
 {
@@ -13,13 +13,32 @@ public class CuttingKnife : MonoBehaviour, IUsable
     public float chopDepth = 0.3f;
     public float downTime = 0.07f;
     public float upTime = 0.12f;
+    [Tooltip("Allow left mouse click to chop while the knife is held.")]
+    public bool chopOnLeftClick = true;
     [Tooltip("Debug: write to the Console how far the blade was from the carrot when a click doesn't chop.")]
-    public bool logMisses = true;
+    public bool logMisses = false;
 
     bool chopping;
     MeshFilter[] meshes;
+    HandActions handActions;
+    IPickable pickable;
 
-    void Awake() => meshes = GetComponentsInChildren<MeshFilter>();
+    void Awake()
+    {
+        meshes = GetComponentsInChildren<MeshFilter>();
+        pickable = GetComponent<IPickable>();
+    }
+
+    void Update()
+    {
+        if (!chopOnLeftClick || chopping || CarrotCutter.Active.Count == 0 || !GameInput.Pressed) return;
+        if (handActions == null) handActions = FindFirstObjectByType<HandActions>();
+        if (handActions == null || pickable == null) return;
+        if (!ReferenceEquals(handActions.CurrentPickable, pickable)) return;
+        if (handActions.GrabSocket != null && transform.parent != handActions.GrabSocket) return;
+
+        TryUse();
+    }
 
     /// <summary>The knife as a line (tip to handle end), from its mesh corners.</summary>
     void GetBlade(out Vector3 a, out Vector3 b)
@@ -48,6 +67,7 @@ public class CuttingKnife : MonoBehaviour, IUsable
     public bool TryUse()
     {
         if (chopping) return true; // still chopping: keep holding, ignore the click
+        if (CarrotCutter.Active.Count == 0) return false;
         GetBlade(out Vector3 a, out Vector3 b);
         foreach (var cutter in CarrotCutter.Active)
         {
@@ -57,10 +77,9 @@ public class CuttingKnife : MonoBehaviour, IUsable
                 return true;
             }
             if (logMisses)
-                Debug.Log($"[CuttingKnife] Not over '{cutter.name}': blade is {dist:0.00} away, needs ≤ {cutter.Radius * cutter.reach:0.00}. Dropping the knife.", this);
+                Debug.Log($"[CuttingKnife] Not over '{cutter.name}': blade is {dist:0.00} away, needs ≤ {cutter.Radius * cutter.reach:0.00}.", this);
         }
-        if (logMisses && CarrotCutter.Active.Count == 0) Debug.Log("[CuttingKnife] No carrot to cut is active.", this);
-        return false; // not over a carrot: the hand drops the knife as usual
+        return false; // not over a carrot: the hand drops the knife if triggered via E
     }
 
     IEnumerator Chop(CarrotCutter cutter, Vector3 point)

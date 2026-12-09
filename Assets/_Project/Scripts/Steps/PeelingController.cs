@@ -79,6 +79,12 @@ public class PeelingController : MonoBehaviour
         lastMouse = GameInput.MousePos;
     }
 
+    void OnDisable()
+    {
+        EndStroke();
+        if (peelLoop && peelLoop.isPlaying) peelLoop.Stop();
+    }
+
     void Update()
     {
         Vector2 mouse = GameInput.MousePos;

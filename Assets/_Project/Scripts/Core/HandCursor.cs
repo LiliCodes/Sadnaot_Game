@@ -10,6 +10,9 @@ public class HandCursor : MonoBehaviour
 {
     public static HandCursor Instance { get; private set; }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() => Instance = null;
+
     public Camera cam;
     [Tooltip("Optional: hand model with open fingers (shown when the hand is empty).")]
     public GameObject openHand;
