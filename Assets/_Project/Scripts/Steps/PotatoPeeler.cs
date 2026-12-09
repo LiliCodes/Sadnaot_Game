@@ -90,14 +90,14 @@ public class PotatoPeeler : MonoBehaviour
         meshRenderer = GetComponent<MeshRenderer>();
 
         mesh = meshFilter.mesh; // instance copy, safe to edit
-        Vector2[] uvs = mesh.uv;
-        if (uvs == null || uvs.Length == 0)
-        {
-            Debug.LogError($"[PotatoPeeler] '{name}' has no UVs. UV-unwrap the potato in Blender (Smart UV Project) and re-export.", this);
-            enabled = false;
-            return;
-        }
         if (mesh.normals == null || mesh.normals.Length == 0) mesh.RecalculateNormals();
+
+        Vector2[] uvs = mesh.uv;
+        Vector2[] sourcePaletteUvs = null;
+        if (NeedsAutoUnwrap(mesh, uvs))
+        {
+            uvs = AutoUnwrapBoxUVs(mesh, uvs, out sourcePaletteUvs);
+        }
 
         originalVerts = mesh.vertices;
         verts = (Vector3[])originalVerts.Clone();
@@ -120,9 +120,99 @@ public class PotatoPeeler : MonoBehaviour
 
         N = Mathf.Clamp(textureSize, 64, 2048);
         BuildTextures();
-        RasterizeSurface(uvs);
+        RasterizeSurface(uvs, sourcePaletteUvs);
         BuildGrid();
         initialized = true;
+    }
+
+    static bool NeedsAutoUnwrap(Mesh m, Vector2[] uvs)
+    {
+        if (uvs == null || uvs.Length != m.vertexCount) return true;
+        int[] tris = m.triangles;
+        float totalArea = 0f;
+        for (int t = 0; t < tris.Length; t += 3)
+            totalArea += Mathf.Abs(Edge(uvs[tris[t]], uvs[tris[t + 1]], uvs[tris[t + 2]]));
+        return totalArea < 1e-4f;
+    }
+
+    static Vector2[] AutoUnwrapBoxUVs(Mesh m, Vector2[] oldUvs, out Vector2[] oldUvsOut)
+    {
+        Vector3[] srcVerts = m.vertices;
+        Vector3[] srcNormals = m.normals;
+        bool hasOldUvs = oldUvs != null && oldUvs.Length == srcVerts.Length;
+        Bounds b = m.bounds;
+        Vector3 min = b.min;
+        Vector3 size = new Vector3(
+            Mathf.Max(b.size.x, 1e-5f),
+            Mathf.Max(b.size.y, 1e-5f),
+            Mathf.Max(b.size.z, 1e-5f));
+
+        int subMeshCount = m.subMeshCount;
+        int totalIndices = 0;
+        int[][] subTris = new int[subMeshCount][];
+        for (int sm = 0; sm < subMeshCount; sm++)
+        {
+            subTris[sm] = m.GetTriangles(sm);
+            totalIndices += subTris[sm].Length;
+        }
+
+        var newVerts = new Vector3[totalIndices];
+        var newNormals = new Vector3[totalIndices];
+        var newUvs = new Vector2[totalIndices];
+        oldUvsOut = hasOldUvs ? new Vector2[totalIndices] : null;
+
+        const float pad = 0.04f;
+        int cursor = 0;
+        for (int sm = 0; sm < subMeshCount; sm++)
+        {
+            int[] tris = subTris[sm];
+            var newSubTris = new int[tris.Length];
+            for (int t = 0; t < tris.Length; t += 3)
+            {
+                int i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
+                Vector3 p0 = srcVerts[i0], p1 = srcVerts[i1], p2 = srcVerts[i2];
+                Vector3 fn = Vector3.Cross(p1 - p0, p2 - p0);
+                float ax = Mathf.Abs(fn.x), ay = Mathf.Abs(fn.y), az = Mathf.Abs(fn.z);
+
+                int axis, col, row;
+                if (ax >= ay && ax >= az) { axis = 0; col = fn.x >= 0f ? 0 : 1; row = 0; }
+                else if (ay >= az)        { axis = 1; col = fn.y >= 0f ? 2 : 0; row = fn.y >= 0f ? 0 : 1; }
+                else                      { axis = 2; col = fn.z >= 0f ? 1 : 2; row = 1; }
+
+                int[] srcIdx = { i0, i1, i2 };
+                for (int k = 0; k < 3; k++)
+                {
+                    int si = srcIdx[k];
+                    int di = cursor++;
+                    Vector3 p = srcVerts[si];
+                    newVerts[di] = p;
+                    newNormals[di] = srcNormals[si];
+                    if (hasOldUvs) oldUvsOut[di] = oldUvs[si];
+
+                    Vector3 n = new Vector3((p.x - min.x) / size.x, (p.y - min.y) / size.y, (p.z - min.z) / size.z);
+                    float u01, v01;
+                    if (axis == 0)      { u01 = n.z; v01 = n.y; }
+                    else if (axis == 1) { u01 = n.x; v01 = n.z; }
+                    else                { u01 = n.x; v01 = n.y; }
+
+                    newUvs[di] = new Vector2(
+                        (col + Mathf.Lerp(pad, 1f - pad, u01)) / 3f,
+                        (row + Mathf.Lerp(pad, 1f - pad, v01)) / 2f);
+                    newSubTris[t + k] = di;
+                }
+            }
+            subTris[sm] = newSubTris;
+        }
+
+        m.Clear();
+        if (totalIndices > 65535) m.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+        m.vertices = newVerts;
+        m.normals = newNormals;
+        m.uv = newUvs;
+        m.subMeshCount = subMeshCount;
+        for (int sm = 0; sm < subMeshCount; sm++) m.SetTriangles(subTris[sm], sm);
+        m.RecalculateBounds();
+        return newUvs;
     }
 
     // ------------------------------------------------------------------ textures
@@ -182,12 +272,20 @@ public class PotatoPeeler : MonoBehaviour
     }
 
     // Finds the 3D position of every texel by drawing each triangle into UV space.
-    void RasterizeSurface(Vector2[] uvs)
+    void RasterizeSurface(Vector2[] uvs, Vector2[] sourcePaletteUvs)
     {
         texelPos = new Vector3[N * N];
         paintable = new bool[N * N];
         counted = new bool[N * N];
         int[] tris = mesh.triangles;
+        Color32[] palette = null;
+        if (sourcePaletteUvs != null && sourcePaletteUvs.Length > 0)
+        {
+            palette = original;
+            Color32 fallback = SampleNearest(palette, sourcePaletteUvs[0]);
+            original = new Color32[N * N];
+            for (int i = 0; i < original.Length; i++) original[i] = fallback;
+        }
 
         for (int t = 0; t < tris.Length; t += 3)
         {
@@ -213,6 +311,11 @@ public class PotatoPeeler : MonoBehaviour
                     if (w0 < -1e-4f || w1 < -1e-4f || w2 < -1e-4f) continue;
                     int idx = y * N + x;
                     texelPos[idx] = p0 * w0 + p1 * w1 + p2 * w2;
+                    if (palette != null)
+                    {
+                        Vector2 oldUv = sourcePaletteUvs[i0] * w0 + sourcePaletteUvs[i1] * w1 + sourcePaletteUvs[i2] * w2;
+                        original[idx] = SampleNearest(palette, oldUv);
+                    }
                     paintable[idx] = true;
                     if (!counted[idx]) { counted[idx] = true; countedTotal++; }
                 }
@@ -234,14 +337,35 @@ public class PotatoPeeler : MonoBehaviour
                     else if (x < N - 1 && paintable[idx + 1]) src = idx + 1;
                     else if (y > 0 && paintable[idx - N]) src = idx - N;
                     else if (y < N - 1 && paintable[idx + N]) src = idx + N;
-                    if (src >= 0) { texelPos[idx] = texelPos[src]; next[idx] = true; }
+                    if (src >= 0)
+                    {
+                        texelPos[idx] = texelPos[src];
+                        if (palette != null) original[idx] = original[src];
+                        next[idx] = true;
+                    }
                 }
             }
             paintable = next;
         }
 
+        if (palette != null)
+        {
+            originalTex.SetPixels32(original);
+            originalTex.Apply(true);
+            result = (Color32[])original.Clone();
+            resultTex.SetPixels32(result);
+            resultTex.Apply(false);
+        }
+
         if (countedTotal == 0)
             Debug.LogWarning($"[PotatoPeeler] '{name}': UVs seem to be outside the 0..1 range, peeling won't show.", this);
+    }
+
+    Color32 SampleNearest(Color32[] src, Vector2 uv)
+    {
+        int x = Mathf.Clamp(Mathf.FloorToInt(Mathf.Repeat(uv.x, 1f) * N), 0, N - 1);
+        int y = Mathf.Clamp(Mathf.FloorToInt(Mathf.Repeat(uv.y, 1f) * N), 0, N - 1);
+        return src[y * N + x];
     }
 
     static float Edge(Vector2 a, Vector2 b, Vector2 p)

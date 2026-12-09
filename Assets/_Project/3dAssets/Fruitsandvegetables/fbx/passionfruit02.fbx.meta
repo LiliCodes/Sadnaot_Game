@@ -1,9 +1,14 @@
 fileFormatVersion: 2
-guid: e293b8725c631af469b1d1b736a4c632
+guid: f4d7d63c68f9da246968ef7aa83aa681
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: colortex
+    second: {fileID: 2800000, guid: 0acb482eda86671498cd7022b871d8ed, type: 3}
   materials:
     materialImportMode: 2
     materialName: 0
