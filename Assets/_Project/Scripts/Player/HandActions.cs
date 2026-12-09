@@ -1,0 +1,99 @@
+using _Project.Scripts.Player;
+using _Project.Scripts.Player.handStates;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class HandActions : MonoBehaviour
+{
+    [Header("Detection")]
+    [SerializeField] private LayerMask pickables;
+    [SerializeField] private Transform rayOrigin;
+    [SerializeField] private float rayCastDistance = 10f;
+    [SerializeField] private float hoverRadius = 0.25f;
+    [SerializeField] private float unhoverDelay = 0.1f;
+
+    [Header("Input")]
+    [SerializeField] private InputActionReference interact;
+
+    public static readonly int HoverHash = Animator.StringToHash("IsHover");
+    public static readonly int GrabHash = Animator.StringToHash("IsGrabbing");
+    public static readonly int HoverSpeedHash = Animator.StringToHash("HoverSpeed");
+    public static readonly int HoverStateHash = Animator.StringToHash("Hand_Hover");
+
+    public Animator Animator { get; private set; }
+    public InputActionReference Interact => interact;
+    public float UnhoverDelay => unhoverDelay;
+    public bool IsReversingHover { get; set; }
+
+    public IdleState Idle { get; private set; }
+    public HoverState Hover { get; private set; }
+    public GrabbingState Grabbing { get; private set; }
+
+    private HandState _currentState;
+    private bool _didHit;
+
+    private void Awake()
+    {
+        Animator = GetComponentInChildren<Animator>();
+
+        Idle = new IdleState(this);
+        Hover = new HoverState(this);
+        Grabbing = new GrabbingState(this);
+    }
+
+    private void Start()
+    {
+        SwitchState(Idle);
+    }
+
+    private void OnEnable()
+    {
+        interact?.action.Enable();
+    }
+
+    private void OnDisable()
+    {
+        interact?.action.Disable();
+    }
+
+    private void Update()
+    {
+        _currentState?.OnUpdate();
+    }
+
+    public void SwitchState(HandState nextState)
+    {
+        if (_currentState == nextState || nextState == null) return;
+
+        _currentState?.OnExit();
+        _currentState = nextState;
+        _currentState.OnEnter();
+    }
+
+    public bool TryDetectPickable(out RaycastHit hit)
+    {
+        Vector3 origin = rayOrigin != null ? rayOrigin.position : transform.position;
+
+        _didHit = Physics.SphereCast(
+            origin,
+            hoverRadius,
+            Vector3.down,
+            out hit,
+            rayCastDistance,
+            pickables
+        );
+
+        Debug.DrawRay(origin, Vector3.down * rayCastDistance, _didHit ? Color.red : Color.green);
+        return _didHit;
+    }
+
+    private void OnDrawGizmosSelected()
+    {
+        Vector3 origin = rayOrigin != null ? rayOrigin.position : transform.position;
+        Vector3 end = origin + Vector3.down * rayCastDistance;
+
+        Gizmos.color = _didHit ? Color.red : Color.green;
+        Gizmos.DrawWireSphere(origin, hoverRadius);
+        Gizmos.DrawWireSphere(end, hoverRadius);
+    }
+}
