@@ -1,0 +1,5 @@
+[HandHookup v1]
+pickables mask=64 -> layer 6 ''
+collider center=(0.00, 0.00, 0.00) size=(1.38, 0.43, 1.13)
+trigger on 'GrindingSequence' -> hand 'hand_for_game', target 'RawMeat (centered)'
+hand interact assigned=True rayDistance=15
