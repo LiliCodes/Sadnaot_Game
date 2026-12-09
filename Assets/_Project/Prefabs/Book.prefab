@@ -1,0 +1,120 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1001 &68522768512580212
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 13.42
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 13.42
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 13.42
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 9.4
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -1.4
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -22.9
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 180
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_ConstrainProportionsScale
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      propertyPath: m_Name
+      value: Book
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents:
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 1802010667466044603}
+  m_SourcePrefab: {fileID: 100100000, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+--- !u!1 &878792131680585509 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 919132149155446097, guid: 9ffa0f7af2c358f4cac9beec6fa27b0f, type: 3}
+  m_PrefabInstance: {fileID: 68522768512580212}
+  m_PrefabAsset: {fileID: 0}
+--- !u!114 &1802010667466044603
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 878792131680585509}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4280d9fe2509fe941b277b37f896d54c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BookCutscene
+  openCover: {fileID: 0}
+  openPages: {fileID: 0}
+  closedCover: {fileID: 0}
+  closedPages: {fileID: 0}
+  loosePage: {fileID: 0}
+  cam: {fileID: 0}
+  cameraStart: {fileID: 0}
+  cameraEnd: {fileID: 0}
+  approachTime: 2.5
+  openTime: 2.6
+  settleTime: 1.6
+  openSound: {fileID: 8300000, guid: 9565fb11f7ec76b48a3c8e528b580013, type: 3}
+  startSound: {fileID: 8300000, guid: aa16372abeacf77448eea5a1c5b227fd, type: 3}
+  playOnStart: 1
+  startPrompt: "\u05DC\u05D7\u05E6\u05D5 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05EA\u05D7\u05D9\u05DC"
+  showPrompt: 0
+  hideDuringCutscene: []
+  returnCameraWhenDone: 1
+  returnTime: 1.2
+  hideBookWhenDone: 0
+  onFinished:
+    m_PersistentCalls:
+      m_Calls: []
+  flipOpeningSide: 0
+  closedPageThickness: 0.42
