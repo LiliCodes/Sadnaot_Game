@@ -1,0 +1,93 @@
+#if UNITY_EDITOR
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+
+/// One-time: imports the baked ground-meat textures with the right settings, builds a URP Lit
+/// material from them and makes groundbeef.fbx use it (material remap on the model importer).
+public static class MeatGrinderGroundMeatMaterial
+{
+    const string Dir = "Assets/_Project/3dAssets/meat grinder/groundbeef_textures/";
+    const string Fbx = "Assets/_Project/3dAssets/meat grinder/groundbeef.fbx";
+
+    [MenuItem("Tools/Meat Grinder/Apply Ground Meat Texture")]
+    public static void Run()
+    {
+        var rep = new StringBuilder("[GroundMeatMaterial v1]\n");
+        AssetDatabase.Refresh();
+
+        Configure(Dir + "GroundMeat_BaseColor.png", t => { t.textureType = TextureImporterType.Default; t.sRGBTexture = true; });
+        Configure(Dir + "GroundMeat_Normal.png", t => { t.textureType = TextureImporterType.NormalMap; });
+        Configure(Dir + "GroundMeat_MetallicSmoothness.png", t => { t.textureType = TextureImporterType.Default; t.sRGBTexture = false; t.alphaSource = TextureImporterAlphaSource.FromInput; });
+        Configure(Dir + "GroundMeat_Height.png", t => { t.textureType = TextureImporterType.Default; t.sRGBTexture = false; });
+
+        Shader lit = Shader.Find("Universal Render Pipeline/Lit");
+        if (lit == null) { Debug.LogError("[GroundMeatMaterial] URP Lit shader not found."); return; }
+
+        string matPath = Dir + "GroundMeat.mat";
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+        if (mat == null) { mat = new Material(lit); AssetDatabase.CreateAsset(mat, matPath); }
+        mat.shader = lit;
+        mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "GroundMeat_BaseColor.png"));
+        mat.SetColor("_BaseColor", Color.white);
+        mat.SetTexture("_BumpMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "GroundMeat_Normal.png"));
+        mat.SetFloat("_BumpScale", 1f);
+        mat.EnableKeyword("_NORMALMAP");
+        mat.SetTexture("_MetallicGlossMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "GroundMeat_MetallicSmoothness.png"));
+        mat.EnableKeyword("_METALLICSPECGLOSSMAP");
+        mat.SetFloat("_Metallic", 0f);
+        mat.SetFloat("_Smoothness", 1f);               // multiplier on the map's alpha
+        mat.SetFloat("_SmoothnessTextureChannel", 0f); // metallic map alpha
+        mat.SetColor("_EmissionColor", Color.black);
+        mat.DisableKeyword("_EMISSION");
+        EditorUtility.SetDirty(mat);
+        AssetDatabase.SaveAssets();
+        rep.AppendLine("material " + matPath);
+
+        // Remap the FBX's embedded material to the new one.
+        var mi = AssetImporter.GetAtPath(Fbx) as ModelImporter;
+        if (mi != null)
+        {
+            foreach (var kv in mi.GetExternalObjectMap())
+                rep.AppendLine($"existing remap: {kv.Key.name} ({kv.Key.type.Name}) -> {kv.Value}");
+            string srcName = null;
+            foreach (Object o in AssetDatabase.LoadAllAssetsAtPath(Fbx))
+                if (o is Material m) { srcName = m.name; rep.AppendLine("embedded material: " + m.name); }
+            if (srcName == null) srcName = "Ground Beef Material";
+            mi.AddRemap(new AssetImporter.SourceAssetIdentifier(typeof(Material), srcName), mat);
+            mi.SaveAndReimport();
+            rep.AppendLine("remapped '" + srcName + "' -> GroundMeat");
+        }
+        else rep.AppendLine("WARNING: model importer not found at " + Fbx);
+
+        // Make sure the scene instance shows it (only if it still uses something else).
+        GameObject gb = GameObject.Find("groundbeef");
+        if (gb != null)
+        {
+            var r = gb.GetComponentInChildren<Renderer>();
+            rep.AppendLine("scene renderer material before: " + (r.sharedMaterial ? r.sharedMaterial.name : "none"));
+            if (r.sharedMaterial != mat)
+            {
+                Undo.RecordObject(r, "Assign ground meat material");
+                r.sharedMaterial = mat;
+                UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gb.scene);
+                rep.AppendLine("assigned on scene instance");
+            }
+        }
+        File.WriteAllText(Path.Combine(Application.dataPath, "_Project/3dAssets/meat grinder/Editor/.groundmeat_report.txt"), rep.ToString());
+        Debug.Log(rep.ToString());
+    }
+
+    static void Configure(string path, System.Action<TextureImporter> setup)
+    {
+        var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+        if (ti == null) { Debug.LogWarning("[GroundMeatMaterial] missing " + path); return; }
+        setup(ti);
+        ti.maxTextureSize = 2048;
+        ti.mipmapEnabled = true;
+        ti.wrapMode = TextureWrapMode.Clamp; // baked to this mesh's UVs, no tiling
+        ti.SaveAndReimport();
+    }
+}
+#endif

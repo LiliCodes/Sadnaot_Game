@@ -6,7 +6,8 @@ namespace _Project.Scripts.Player.handStates
     {
         private readonly HandActions _hand;
         private float _unhoverTimer;
-        
+        private bool _transitioningToGrab;
+
         public HoverState(HandActions hand)
         {
             _hand = hand;
@@ -15,6 +16,7 @@ namespace _Project.Scripts.Player.handStates
         public void OnEnter()
         {
             _unhoverTimer = _hand.UnhoverDelay;
+            _transitioningToGrab = false;
 
             if (_hand.Animator == null) return;
 
@@ -51,13 +53,14 @@ namespace _Project.Scripts.Player.handStates
 
             if (_hand.CurrentPickable != null && _hand.Interact != null && _hand.Interact.action.WasPressedThisFrame())
             {
+                _transitioningToGrab = true;
                 _hand.SwitchState(_hand.Grabbing);
             }
         }
 
         public void OnExit()
         {
-            if (_hand.Animator == null) return;
+            if (_transitioningToGrab || _hand.Animator == null) return;
 
             AnimatorStateInfo state = _hand.Animator.GetCurrentAnimatorStateInfo(0);
             bool inHoverState = state.shortNameHash == HandActions.HoverStateHash;

@@ -23,6 +23,7 @@ namespace _Project.Scripts.Player
         {
             transform.SetParent(null);
             _rigidbody.isKinematic = false;
+            _rigidbody.linearVelocity = Vector3.zero;
         }
         
     }

@@ -22,6 +22,7 @@ public class HandActions : MonoBehaviour
     public static readonly int HoverHash = Animator.StringToHash("IsHover");
     public static readonly int HoverSpeedHash = Animator.StringToHash("HoverSpeed");
     public static readonly int HoverStateHash = Animator.StringToHash("Hand_Hover");
+    public static readonly int GrabHash = Animator.StringToHash("IsGrabbing");
 
     public Animator Animator { get; private set; }
     public InputActionReference Interact => interact;
@@ -58,6 +59,11 @@ public class HandActions : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_currentState == Grabbing)
+        {
+            SwitchState(Idle);
+        }
+
         interact?.action.Disable();
     }
 
