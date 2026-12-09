@@ -43,7 +43,7 @@ public class BookCutscene : MonoBehaviour
     [Header("Start")]
     public bool playOnStart = true;
     [Tooltip("Text shown when the recipe is visible. Hebrew is reversed automatically for the on-screen label.")]
-    public string startPrompt = "לחצו כדי להתחיל";
+    public string startPrompt = "\u05DC\u05D7\u05E6\u05D5 \u05DB\u05D3\u05D9 \u05DC\u05D4\u05EA\u05D7\u05D9\u05DC"; // "click to start" in Hebrew
     public bool showPrompt = false;
     [Tooltip("Hidden while the book plays, shown again when the game starts (e.g. the hand). " +
              "Empty = the hand (the object with HandMovement) is found automatically.")]
@@ -53,7 +53,7 @@ public class BookCutscene : MonoBehaviour
     public float returnTime = 1.2f;
     [Tooltip("Hide the book after the game starts.")]
     public bool hideBookWhenDone = false;
-    [Tooltip("Called when the player clicks to start. Connect to CookingSteps → StartCooking.")]
+    [Tooltip("Called when the player clicks to start. Connect to CookingSteps -> StartCooking.")]
     public UnityEvent onFinished;
 
     [Header("If the book opens to the wrong side")]
@@ -71,7 +71,7 @@ public class BookCutscene : MonoBehaviour
     // frame in the open cover's local space
     Vector3 C, W, U, S;   // centre, width axis, up axis, spine axis
     Vector2 H;            // hinge in (w,u)
-    float alpha;          // closed→open rotation of the front cover (radians)
+    float alpha;          // closed->open rotation of the front cover (radians)
 
     // cover morph data
     float[] cR0, cR1, cTh1, cDTh, cS0, cS1;
@@ -172,14 +172,14 @@ public class BookCutscene : MonoBehaviour
 
         if (!closedCover)
         {
-            Debug.LogWarning("[BookCutscene] No closed cover ('Book') found — the book will just appear open.", this);
+            Debug.LogWarning("[BookCutscene] No closed cover ('Book') found - the book will just appear open.", this);
             return false;
         }
         Mesh cm = closedCover.sharedMesh;
         if (cm == null || cm.vertexCount != O.Length)
         {
             Debug.LogWarning("[BookCutscene] Closed and open covers don't have the same vertices. " +
-                             "Select the FBX → Model tab → turn OFF 'Weld Vertices' and press Apply.", this);
+                             "Select the FBX -> Model tab -> turn OFF 'Weld Vertices' and press Apply.", this);
             return false;
         }
 
@@ -201,8 +201,8 @@ public class BookCutscene : MonoBehaviour
             if (s > bestS) { bestS = s; bi = i; }
             if (s < worstS) { worstS = s; ci = i; }
         }
-        if (a < 0 || bi < 0 || ci < 0) return false;
-        if (!RigidFrom3(Cl[a], Cl[bi], Cl[ci], O[a], O[bi], O[ci], out Quaternion R, out Vector3 t)) return false;
+        if (a < 0 || bi < 0 || ci < 0) { Debug.LogWarning("[BookCutscene] Couldn't find the back cover - the book won't animate. Try ticking Flip Opening Side.", this); return false; }
+        if (!RigidFrom3(Cl[a], Cl[bi], Cl[ci], O[a], O[bi], O[ci], out Quaternion R, out Vector3 t)) { Debug.LogWarning("[BookCutscene] Couldn't line up the closed book with the open one - the book won't animate.", this); return false; }
         Vector3[] Cp = new Vector3[O.Length];
         for (int i = 0; i < O.Length; i++) Cp[i] = R * Cl[i] + t;
 
@@ -214,7 +214,7 @@ public class BookCutscene : MonoBehaviour
         if (err > 0.02f * ex[iw])
         {
             Debug.LogWarning($"[BookCutscene] Couldn't line up the closed and open book (error {err:F4}). " +
-                             "Select the FBX → Model tab → turn OFF 'Weld Vertices' and press Apply.", this);
+                             "Select the FBX -> Model tab -> turn OFF 'Weld Vertices' and press Apply.", this);
             return false;
         }
 
@@ -229,7 +229,7 @@ public class BookCutscene : MonoBehaviour
             if (w < fmin) { fmin = w; f2 = i; }
             oBar += P2(O[i]); cBar += P2(Cp[i]); fn++;
         }
-        if (fn == 0) return false;
+        if (fn == 0) { Debug.LogWarning("[BookCutscene] Couldn't find the front cover - the book won't animate. Try ticking Flip Opening Side.", this); return false; }
         oBar /= fn; cBar /= fn;
         Vector2 dO = P2(O[f1]) - P2(O[f2]), dC = P2(Cp[f1]) - P2(Cp[f2]);
         float a0 = WrapPi(Mathf.Atan2(dC.y, dC.x) - Mathf.Atan2(dO.y, dO.x));
@@ -237,7 +237,7 @@ public class BookCutscene : MonoBehaviour
         float cs = Mathf.Cos(a0), sn = Mathf.Sin(a0);
         Vector2 rhs = cBar - Rot(oBar, cs, sn);
         float det = (1 - cs) * (1 - cs) + sn * sn;
-        if (det < 1e-6f) return false;
+        if (det < 1e-6f) { Debug.LogWarning("[BookCutscene] Couldn't find the spine hinge - the book won't animate.", this); return false; }
         H = new Vector2(((1 - cs) * rhs.x - sn * rhs.y) / det, (sn * rhs.x + (1 - cs) * rhs.y) / det);
 
         // the cover must swing OVER the book, not through it
@@ -546,7 +546,7 @@ public class BookCutscene : MonoBehaviour
 
     static GameObject[] FindHand()
     {
-        foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
+        foreach (var mb in FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Exclude))
             if (mb.GetType().Name == "HandMovement") return new[] { mb.gameObject };
         return new GameObject[0];
     }
@@ -595,7 +595,7 @@ public class BookCutscene : MonoBehaviour
     static string RtlForGui(string s)
     {
         bool hebrew = false;
-        foreach (char ch in s) if (ch >= '֐' && ch <= '׿') { hebrew = true; break; }
+        foreach (char ch in s) if (ch >= '\u0590' && ch <= '\u05FF') { hebrew = true; break; }
         if (!hebrew) return s;
         char[] a = s.ToCharArray();
         System.Array.Reverse(a);
