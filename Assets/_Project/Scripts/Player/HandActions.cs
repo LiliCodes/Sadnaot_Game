@@ -1,3 +1,4 @@
+using _Project.Scripts;
 using _Project.Scripts.Player;
 using _Project.Scripts.Player.handStates;
 using UnityEngine;
@@ -12,24 +13,28 @@ public class HandActions : MonoBehaviour
     [SerializeField] private float hoverRadius = 0.25f;
     [SerializeField] private float unhoverDelay = 0.1f;
 
+    [Header("Grabbing")]
+    [SerializeField] private Transform grabSocket;
+
     [Header("Input")]
     [SerializeField] private InputActionReference interact;
 
     public static readonly int HoverHash = Animator.StringToHash("IsHover");
-    public static readonly int GrabHash = Animator.StringToHash("IsGrabbing");
     public static readonly int HoverSpeedHash = Animator.StringToHash("HoverSpeed");
     public static readonly int HoverStateHash = Animator.StringToHash("Hand_Hover");
 
     public Animator Animator { get; private set; }
     public InputActionReference Interact => interact;
+    public Transform GrabSocket => grabSocket;
     public float UnhoverDelay => unhoverDelay;
     public bool IsReversingHover { get; set; }
+    public IPickable CurrentPickable { get; set; }
 
     public IdleState Idle { get; private set; }
     public HoverState Hover { get; private set; }
     public GrabbingState Grabbing { get; private set; }
 
-    private HandState _currentState;
+    private IHandState _currentState;
     private bool _didHit;
 
     private void Awake()
@@ -61,7 +66,7 @@ public class HandActions : MonoBehaviour
         _currentState?.OnUpdate();
     }
 
-    public void SwitchState(HandState nextState)
+    public void SwitchState(IHandState nextState)
     {
         if (_currentState == nextState || nextState == null) return;
 

@@ -2,7 +2,7 @@
 
 namespace _Project.Scripts.Player.handStates
 {
-    public class IdleState : HandState
+    public class IdleState : IHandState
     {
         private readonly HandActions _hand;
 

@@ -2,11 +2,11 @@
 
 namespace _Project.Scripts.Player.handStates
 {
-    public class HoverState : HandState
+    public class HoverState : IHandState
     {
         private readonly HandActions _hand;
         private float _unhoverTimer;
-
+        
         public HoverState(HandActions hand)
         {
             _hand = hand;
@@ -33,16 +33,25 @@ namespace _Project.Scripts.Player.handStates
 
         public void OnUpdate()
         {
-            if (_hand.TryDetectPickable(out _))
+            if (_hand.TryDetectPickable(out RaycastHit hit))
             {
                 _unhoverTimer = _hand.UnhoverDelay;
-                return;
+                _hand.CurrentPickable = hit.collider.GetComponentInParent<IPickable>();
+            }
+            else
+            {
+                _unhoverTimer -= Time.deltaTime;
+                if (_unhoverTimer <= 0f)
+                {
+                    _hand.CurrentPickable = null;
+                    _hand.SwitchState(_hand.Idle);
+                    return;
+                }
             }
 
-            _unhoverTimer -= Time.deltaTime;
-            if (_unhoverTimer <= 0f)
+            if (_hand.CurrentPickable != null && _hand.Interact != null && _hand.Interact.action.WasPressedThisFrame())
             {
-                _hand.SwitchState(_hand.Idle);
+                _hand.SwitchState(_hand.Grabbing);
             }
         }
 

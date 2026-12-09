@@ -1,6 +1,6 @@
 ﻿namespace _Project.Scripts.Player
 {
-    public interface HandState
+    public interface IHandState
     {
         public void OnEnter();
         public void OnUpdate();
