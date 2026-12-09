@@ -5,10 +5,12 @@ namespace _Project.Scripts.Player
     public class Pickable : MonoBehaviour, IPickable
     {
         private Rigidbody _rigidbody;
+        private Transform _homeParent; // where it lives in the scene (e.g. Station_Carrot), restored on release
 
         private void Awake()
         {
             _rigidbody = GetComponent<Rigidbody>();
+            _homeParent = transform.parent;
         }
 
         public void OnGrab(Transform socket)
@@ -21,7 +23,7 @@ namespace _Project.Scripts.Player
 
         public void OnRelease()
         {
-            transform.SetParent(null);
+            transform.SetParent(_homeParent, true);
             _rigidbody.isKinematic = false;
             _rigidbody.linearVelocity = Vector3.zero;
         }

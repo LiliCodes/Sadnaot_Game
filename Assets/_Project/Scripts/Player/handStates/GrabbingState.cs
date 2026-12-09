@@ -26,6 +26,10 @@
         {
             if (_hand.Interact != null && _hand.Interact.action.WasPressedThisFrame())
             {
+                // a usable item (e.g. the knife over the carrot) is used instead of dropped
+                var usable = (_hand.CurrentPickable as UnityEngine.Component)?.GetComponent<IUsable>();
+                if (usable != null && usable.TryUse()) return;
+
                 _hand.SwitchState(_hand.Idle);
             }
         }

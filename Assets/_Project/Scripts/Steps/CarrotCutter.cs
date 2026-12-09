@@ -4,8 +4,8 @@ using UnityEngine;
 using UnityEngine.Events;
 
 /// <summary>
-/// Carrot cutting, same feel as the potato peeling. The mouse is the hand:
-/// long press on the knife to pick it up, move it over the carrot, click to chop.
+/// Carrot cutting. The player picks up the knife with the hand (HandActions / Pickable),
+/// and every click over the carrot chops it (CuttingKnife calls CutAt).
 /// The carrot is really cut where the knife comes down and the slices slide apart.
 /// When every piece is small enough, On Finished is called.
 /// Put it on the carrot (the object with the MeshFilter).
@@ -13,14 +13,8 @@ using UnityEngine.Events;
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class CarrotCutter : MonoBehaviour
 {
-    [Header("References")]
-    public Camera cam;
-    [Tooltip("The knife lying on the table/board. Long press to pick it up.")]
-    public Transform knife;
-    [Tooltip("Rotate until the blade lies across the carrot.")]
-    public Vector3 knifeRotationOffset = Vector3.zero;
-    [Tooltip("How high the knife floats above the carrot (relative to carrot thickness).")]
-    public float knifeHover = 1.2f;
+    /// <summary>Carrots that can be cut right now (their station is on).</summary>
+    public static readonly List<CarrotCutter> Active = new List<CarrotCutter>();
 
     [Header("Cutting")]
     [Tooltip("The step is done when every piece is shorter than this (fraction of the carrot length).")]
@@ -29,6 +23,8 @@ public class CarrotCutter : MonoBehaviour
     [Range(0.01f, 0.1f)] public float minSliceThickness = 0.035f;
     [Tooltip("Space between the slices after cutting (fraction of the carrot length).")]
     [Range(0f, 0.1f)] public float sliceGap = 0.02f;
+    [Tooltip("How far beside the carrot the knife still counts as 'over it' (in carrot radiuses).")]
+    public float reach = 2.5f;
     [Tooltip("Optional material for the inside of the cut (a lighter orange). Empty = same as the carrot.")]
     public Material insideMaterial;
 
@@ -37,6 +33,8 @@ public class CarrotCutter : MonoBehaviour
     public AudioClip cutSound;
     [Tooltip("Sound when the knife comes down but doesn't cut (optional).")]
     public AudioClip missSound;
+    [Tooltip("Sound when the whole carrot is cut (the task is done).")]
+    public AudioClip finishSound;
 
     [Header("Finish")]
     public float finishDelay = 0.8f;
@@ -58,15 +56,15 @@ public class CarrotCutter : MonoBehaviour
     int capSubmesh = -1;
     float length, radiusWorld;
     Material[] materials;
-    bool chopping;
-    GrabbableTool knifeTool;
+    bool ready;
 
     // ------------------------------------------------------------------ setup
 
+    void OnEnable() { if (!Active.Contains(this)) Active.Add(this); }
+    void OnDisable() { Active.Remove(this); }
+
     void Start()
     {
-        if (cam == null) cam = Camera.main;
-        if (knife) knifeTool = GrabbableTool.On(knife);
         var mf = GetComponent<MeshFilter>();
         var mr = GetComponent<MeshRenderer>();
         Mesh src = mf.sharedMesh;
@@ -101,8 +99,8 @@ public class CarrotCutter : MonoBehaviour
         }
         pieces.Add(MakePiece(copy, Vector3.Dot(b.min, axisL), Vector3.Dot(b.max, axisL), 0f));
         mr.enabled = false;
+        ready = true;
     }
-
 
     Piece MakePiece(Mesh mesh, float sMin, float sMax, float offset)
     {
@@ -125,83 +123,73 @@ public class CarrotCutter : MonoBehaviour
             p.offset = Mathf.Lerp(p.offset, p.targetOffset, k);
             p.go.transform.localPosition = axisL * p.offset;
         }
-
-        if (cam == null || IsDone) return;
-
-        // the knife must be in the hand first (long press on it)
-        if (knifeTool != null && !knifeTool.IsHeld) return;
-
-        // knife follows the mouse, floating above the carrot
-        Vector3 knifePoint = MouseOnKnifePlane();
-        if (knife && !chopping)
-        {
-            float kk = 1f - Mathf.Exp(-25f * Time.deltaTime);
-            knife.position = Vector3.Lerp(knife.position, knifePoint, kk);
-            knife.rotation = Quaternion.Slerp(knife.rotation, KnifeRot(), kk);
-        }
-
-        // every click = one chop
-        bool ready = knifeTool == null || knifeTool.ReadyToUse;
-        if (ready && GameInput.Pressed && !chopping) StartCoroutine(Chop(knife ? knife.position : knifePoint));
     }
 
-    Vector3 MouseOnKnifePlane()
+    // ------------------------------------------------------------------ used by CuttingKnife
+
+    /// <summary>
+    /// Does the knife blade (a line from bladeA to bladeB, seen from above) cross the carrot?
+    /// 'cutPoint' is where it crosses; 'distance' is how far the blade is from the carrot (for debugging).
+    /// </summary>
+    public bool FindCut(Vector3 bladeA, Vector3 bladeB, out Vector3 cutPoint, out float distance)
     {
-        Vector3 top = transform.TransformPoint(c0L) + Vector3.up * radiusWorld * (1f + knifeHover);
-        Plane plane = new Plane(Vector3.up, top);
-        Ray ray = cam.ScreenPointToRay(MousePos());
-        return plane.Raycast(ray, out float d) ? ray.GetPoint(d) : top;
+        cutPoint = default; distance = float.MaxValue;
+        if (!ready || IsDone || pieces.Count == 0) return false;
+
+        float min = pieces[0].sMin + pieces[0].offset, max = pieces[pieces.Count - 1].sMax + pieces[pieces.Count - 1].offset;
+        Vector3 c0 = transform.TransformPoint(c0L + axisL * min), c1 = transform.TransformPoint(c0L + axisL * max);
+
+        // closest points between the blade and the carrot axis, flat on the table (XZ)
+        ClosestOnSegments(Flat(bladeA), Flat(bladeB), Flat(c0), Flat(c1), out float tBlade, out float tCarrot);
+        Vector2 pb = Vector2.Lerp(Flat(bladeA), Flat(bladeB), tBlade), pc = Vector2.Lerp(Flat(c0), Flat(c1), tCarrot);
+        distance = Vector2.Distance(pb, pc);
+        cutPoint = Vector3.Lerp(c0, c1, tCarrot);
+        return distance <= radiusWorld * reach;
     }
 
-    Vector3 AxisWorld => transform.TransformDirection(axisL).normalized;
+    public float Radius => radiusWorld;
 
-    Vector3 Across
+    static Vector2 Flat(Vector3 p) => new Vector2(p.x, p.z);
+
+    static void ClosestOnSegments(Vector2 p1, Vector2 q1, Vector2 p2, Vector2 q2, out float s, out float t)
     {
-        get
-        {
-            Vector3 a = Vector3.Cross(Vector3.up, AxisWorld);
-            if (a.sqrMagnitude < 1e-4f) a = Vector3.Cross(Vector3.forward, AxisWorld);
-            return a.normalized;
-        }
+        Vector2 d1 = q1 - p1, d2 = q2 - p2, r = p1 - p2;
+        float a = Vector2.Dot(d1, d1), e = Vector2.Dot(d2, d2), f = Vector2.Dot(d2, r);
+        if (a < 1e-8f && e < 1e-8f) { s = t = 0f; return; }
+        if (a < 1e-8f) { s = 0f; t = Mathf.Clamp01(f / e); return; }
+        float c = Vector2.Dot(d1, r);
+        if (e < 1e-8f) { t = 0f; s = Mathf.Clamp01(-c / a); return; }
+        float b = Vector2.Dot(d1, d2), denom = a * e - b * b;
+        s = denom > 1e-8f ? Mathf.Clamp01((b * f - c * e) / denom) : 0f;
+        t = (b * s + f) / e;
+        if (t < 0f) { t = 0f; s = Mathf.Clamp01(-c / a); }
+        else if (t > 1f) { t = 1f; s = Mathf.Clamp01((b - c) / a); }
     }
 
-    Quaternion KnifeRot() => Quaternion.LookRotation(Across, Vector3.up) * Quaternion.Euler(knifeRotationOffset);
-
-    // ------------------------------------------------------------------ chop
-
-    IEnumerator Chop(Vector3 from)
+    /// <summary>The knife came down here: cut the carrot if possible (plays the miss sound if not).</summary>
+    public bool CutAt(Vector3 worldPoint)
     {
-        chopping = true;
-        Vector3 down = from - Vector3.up * radiusWorld * (2f + knifeHover);
-        Quaternion rot = KnifeRot();
-
-        // knife goes down...
-        for (float t = 0; t < 1f; t += Time.deltaTime / 0.07f)
-        {
-            if (knife) { knife.position = Vector3.Lerp(from, down, t * t); knife.rotation = rot; }
-            yield return null;
-        }
-        // ...cuts where it landed...
-        if (!TryCutAt(from)) GameAudio.Play(missSound);
-        // ...and comes back up
-        for (float t = 0; t < 1f; t += Time.deltaTime / 0.12f)
-        {
-            if (knife) knife.position = Vector3.Lerp(down, from, t);
-            yield return null;
-        }
-        chopping = false;
+        bool cut = ready && !IsDone && TryCutAt(worldPoint);
+        if (!cut) GameAudio.Play(missSound);
+        return cut;
     }
+
+    // (the knife's cut point is already on the carrot axis, so CutAt's side check always passes)
+    float AlongAxis(Vector3 worldPoint) => Vector3.Dot(transform.InverseTransformPoint(worldPoint) - c0L, axisL);
+
+    float SideDistance(Vector3 worldPoint, float v)
+    {
+        Vector3 onAxis = transform.TransformPoint(c0L + axisL * v);
+        return Vector3.ProjectOnPlane(worldPoint - onAxis, Vector3.up).magnitude;
+    }
+
+    // ------------------------------------------------------------------ cut
 
     bool TryCutAt(Vector3 knifeWorld)
     {
         // where along the carrot is the knife? (in the carrot's own coordinates)
-        Vector3 local = transform.InverseTransformPoint(knifeWorld);
-        float v = Vector3.Dot(local - c0L, axisL);
-
-        // is the knife actually over the carrot (not beside it)?
-        Vector3 onAxis = transform.TransformPoint(c0L + axisL * v);
-        Vector3 flat = Vector3.ProjectOnPlane(knifeWorld - onAxis, Vector3.up);
-        if (flat.magnitude > radiusWorld * 2.5f) return false;
+        float v = AlongAxis(knifeWorld);
+        if (SideDistance(knifeWorld, v) > radiusWorld * reach) return false; // beside the carrot
 
         Piece piece = null; float s = 0f;
         foreach (var p in pieces)
@@ -239,13 +227,9 @@ public class CarrotCutter : MonoBehaviour
     IEnumerator FinishLater()
     {
         IsDone = true;
+        yield return new WaitForSeconds(0.25f); // let the last chop sound finish first
+        GameAudio.Play(finishSound);
         yield return new WaitForSeconds(finishDelay);
-        if (knifeTool) knifeTool.PutBack();
         onFinished?.Invoke();
     }
-
-    // ------------------------------------------------------------------ input
-
-    static Vector2 MousePos() => GameInput.MousePos;
-    static bool LeftHeld() => GameInput.Held;
 }
